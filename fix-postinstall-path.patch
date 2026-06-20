@@ -1,0 +1,36 @@
+diff --git a/packages/opencode/script/publish.ts b/packages/opencode/script/publish.ts
+index ac1caff..5a8e42e 100755
+--- a/packages/opencode/script/publish.ts
++++ b/packages/opencode/script/publish.ts
+@@ -37,13 +37,30 @@ await $`cp ./script/postinstall.mjs ./dist/${pkg.name}/postinstall.mjs`
+ await Bun.file(`./dist/${pkg.name}/LICENSE`).write(await Bun.file("../../LICENSE").text())
+ await Bun.file(`./dist/${pkg.name}/bin/${pkg.name}.exe`).write(
+   [
++    // Resolve the real, absolute path of this script (following symlinks),
++    // since npm/pnpm/Homebrew/global installs put bin shims in many
++    // different locations. `node_modules/<pkg>-ai` relative to the user's
++    // cwd is frequently wrong, especially for global installs.
++    'self="$0"',
++    'while [ -L "$self" ]; do',
++    '  link="$(readlink "$self")"',
++    '  case "$link" in',
++    '    /*) self="$link" ;;',
++    '    *) self="$(dirname "$self")/$link" ;;',
++    "  esac",
++    "done",
++    'script_dir="$(cd "$(dirname "$self")/.." >/dev/null 2>&1 && pwd)"',
+     `echo "Error: ${pkg.name}-ai's postinstall script was not run." >&2`,
+     'echo "" >&2',
+     'echo "This occurs when using --ignore-scripts during installation, or when using a" >&2',
+     'echo "package manager like pnpm that does not run postinstall scripts by default." >&2',
+     'echo "" >&2',
+     'echo "To fix this, run the postinstall script manually:" >&2',
+-    `echo "  cd node_modules/${pkg.name}-ai && node postinstall.mjs" >&2`,
++    'if [ -n "$script_dir" ] && [ -f "$script_dir/postinstall.mjs" ]; then',
++    '  echo "  cd \\"$script_dir\\" && node postinstall.mjs" >&2',
++    "else",
++    `  echo "  cd node_modules/${pkg.name}-ai && node postinstall.mjs" >&2`,
++    "fi",
+     'echo "" >&2',
+     `echo "Or reinstall ${pkg.name}-ai without the --ignore-scripts flag." >&2`,
+     "exit 1",
